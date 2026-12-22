@@ -1,0 +1,79 @@
+[
+    {
+        "year": "2026",
+        "title": "team411 部内ハッカソンイベント サイバーエージェント賞受賞",
+        "category": "app"
+    },
+    {
+        "year": "2026",
+        "title": "ドロカツ 東日本大会 Open部門 プログラミングスキルクラス準優勝 総合3位入賞",
+        "category": "robot"
+    },
+    {
+        "year": "2026",
+        "title": "JPHACKS 東京B HACK DAY 入賞",
+        "description": "スポンサー賞を2つ受賞しました",
+        "category": "app"
+    },
+    {
+        "year": "2026",
+        "title": "RoboCup2026 Incheon @Home OPL OSS Award First Place 総合7位",
+        "description": "世界大会に出場し特別賞を受賞しました",
+        "category": "robot"
+    },
+    {
+        "year": "2026",
+        "title": "RoboCup@Home OPL Japan Open 2026 優勝",
+        "description": "家事を行うロボットの競技@Homeで優勝しました",
+        "category": "robot"
+    },
+    {
+        "year": "2025",
+        "title": "UPoC～UECアイディア実証コンテストで受賞",
+        "description": "VRに関する新しいアイディアを提案し、企業賞を受賞しました。",
+        "category": "app"
+    },
+    {
+        "year": "2025",
+        "title": "RoboCup2025 Salvador出場 総合16位",
+        "description": "ブラジルで行われたRoboCupの世界大会に出場しました",
+        "category": "robot"
+    },
+    {
+        "year": "2025",
+        "title": "ロボカップジュニア・ジャパンオープン2025 名古屋 複数入賞",
+        "description": "ロボットの技術や活動が評価され、優秀プレゼンテーション賞、審査員特別賞、スポンサー賞を受賞しました",
+        "category": "robot"
+    },
+    {
+        "year": "2025",
+        "title": "RCJ2025 関東ブロック大会 出場 第1位",
+        "category": "robot"
+    },
+    {
+        "year": "2023",
+        "title": "ロボカップジュニア・ジャパンオープン2023 名古屋 出場 6位",
+        "category": "robot"
+    },
+    {
+        "year": "2023",
+        "title": "ロボカップジュニア2023 九州ブロック大会 出場 第2位",
+        "category": "robot"
+    },
+    {
+        "year": "2022",
+        "title": "帝京大学 高校生プログラミングコンテストで受賞",
+        "description": "論理回路制作ソフトを発表して優良賞を受賞しました！",
+        "category": "app"
+    },
+    {
+        "year": "2022",
+        "title": "ロボカップジュニア・ジャパンオープン2022 けいはんな 出場 22位",
+        "category": "robot"
+    },
+    {
+        "year": "2022",
+        "title": "ロボカップジュニア2022 九州ブロック大会 出場 第3位",
+        "category": "robot"
+    }
+]
