@@ -1,615 +1,502 @@
-// ナビゲーション丸のクリックイベント
-document.addEventListener('DOMContentLoaded', function() {
-    const navCircles = document.querySelectorAll('.nav-circle');
+// =========================================================
+// Tabito Personal Pages — 新デザイン（叩き台）
+// ハッシュルーティング（#/robot など）で main#view を描画する
+// =========================================================
 
-    // 丸クリック時の処理 - スムーズスクロール
-    navCircles.forEach(circle => {
-        circle.addEventListener('click', function() {
-            const sectionId = this.getAttribute('data-section');
-            const targetSection = document.getElementById(sectionId);
+const DATA_FILES = {
+    timeline: 'timeline.json',
+    travel: 'travel.json',
+    projects: 'projects.json',
+    blogs: 'blogs.json',
+    links: 'links.json',
+    awards: 'awards.json',
+    certifications: 'certifications.json',
+    prefectures: 'prefectures.json',
+};
 
-            if (targetSection) {
-                // 対象セクションまでスムーズスクロール
-                targetSection.scrollIntoView({ 
-                    behavior: 'smooth',
-                    block: 'start'
-                });
+const PROFILE = {
+    name: 'たびと（Yu Nakano）',
+    sub: '電気通信大学 情報理工学域 / フロントエンジニア / ロボット製作',
+    text: 'こんにちは！たびとという名前で活動しています。主にサークルなどでフロントをメインにアプリ開発を行っています。また、ロボット開発では、回路の制作やプログラムの作成を行い、国内大会、国際大会に出場しています。最近はロボットアームによるManupulationをやってます。好きなアーティストはずっと真夜中でいいのにです',
+    image: 'img/profile.png',
+    // 行ったことのある国（国旗の絵文字）
+    countries: [
+        { flag: '🇧🇷', name: 'ブラジル' },
+        { flag: '🇫🇷', name: 'フランス' },
+        { flag: '🇰🇷', name: '韓国' },
+    ],
+};
+
+// プロフィール欄に並べるSNS（ロゴは各社の公式ロゴ）
+const SNS = [
+    { name: 'GitHub', id: 'TabitoStudio', url: 'https://github.com/TabitoStudio', logo: 'img/logo/github.svg' },
+    { name: 'X', id: '@tabito1419_New', url: 'https://x.com/tabito1419_New', logo: 'img/logo/x.svg' },
+];
+
+const TECH = [
+    { label: 'プログラミング言語', items: ['Python', 'JavaScript', 'TypeScript', 'C++', 'C'] },
+    { label: 'フロントエンド', items: ['HTML', 'CSS', 'React', 'React Native'] },
+    { label: 'バックエンド', items: ['GCP', 'Firebase'] },
+    { label: 'ハードウェア', items: ['回路設計', 'KiCad', 'マイコン', 'Arduino', 'Raspberry Pi'] },
+];
+
+// カテゴリページの定義（サイドバーの画像カード）
+const CATEGORIES = {
+    robot: {
+        title: 'ロボット開発・ハードウェア開発',
+        lead: 'RoboCup などの大会に向けて、ロボットの回路設計・製作やプログラムを担当しています。',
+        gallery: ['img/hometop2.png', 'img/project/project1.png', 'img/news/n1.png', 'img/blog/b8.png', 'img/robot/home-robot.png', 'img/robot/kabi-pcb.png', 'img/robot/paper-robot.png'],
+        // YouTube の動画ID（https://youtu.be/<ID> の <ID> 部分）
+        videos: ['GRTE5Ziq57o', 'JrFp2T-8DOY', 'SQjv1Vi8TNU'],
+        projects: 'robot',   // projects.json の category
+        awards: 'robot',     // awards.json の category
+    },
+    app: {
+        title: 'アプリ開発',
+        lead: 'サークルや趣味で Web アプリ・スマホアプリ・Windows 用ソフトを開発しています。',
+        // ショート動画は { id, vertical: true } で縦長表示
+        videos: ['wXLeJNrqnXQ', 'gX72I75pj4M', { id: '7T5uEmk3q0k', vertical: true }],
+        projects: 'app',
+        awards: 'app',
+    },
+    travel: {
+        title: '旅行記',
+        lead: '鉄道を使った旅や、大会の合間の観光の記録です。',
+        gallery: [
+            'img/news/n2.png',
+            'img/travel/nemuro.jpg',
+            'img/travel/bay.jpg',
+            'img/travel/night-aerial.jpg',
+            'img/travel/korea.jpg',
+            'img/travel/shurijo.jpg',
+            'img/travel/hakodate-night.jpg',
+            'img/travel/beach.jpg',
+        ],
+        travel: true,
+        map: true,
+    },
+};
+
+// 日本地図。到達・未到とコメントは prefectures.json で管理する
+const JAPAN_MAP_SVG = 'img/map/japan.svg';
+
+const state = { data: {}, homeTab: 'career' };
+
+// ---------- ユーティリティ ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// http(s) と相対パス以外（javascript: など）は無効化する
+const safeUrl = (u) => {
+    const s = String(u ?? '').trim();
+    if (!s || s === '#') return '';
+    return /^(https?:\/\/|\.{0,2}\/|[\w-]+\/|[\w-]+\.html)/i.test(s) ? s : '';
+};
+
+const extLink = (url, label) => {
+    const u = safeUrl(url);
+    return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : '';
+};
+
+async function loadData() {
+    const entries = await Promise.all(
+        Object.entries(DATA_FILES).map(async ([key, file]) => {
+            try {
+                const res = await fetch(file);
+                if (!res.ok) throw new Error(res.status);
+                return [key, await res.json()];
+            } catch (e) {
+                console.warn(`${file} の読み込みに失敗しました`, e);
+                return [key, []];
             }
-        });
+        })
+    );
+    state.data = Object.fromEntries(entries);
+}
 
-        // ホバーエフェクトの強化
-        circle.addEventListener('mouseenter', function() {
-            this.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
-        });
-    });
+// ---------- 部品 ----------
+const ICONS = {
+    products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    blog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    links: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+};
 
-    // 装飾用の丸にランダムな色を付ける
-    const decoCircles = document.querySelectorAll('.deco-circle');
-    const colors = [
-        'rgba(37,99,235,0.15)',
-        'rgba(249,115,22,0.15)',
-        'rgba(255,255,255,0.1)'
-    ];
+function timelineList(items) {
+    if (!items.length) return '<p class="empty">データがありません</p>';
+    return `<ul class="list">${items.map((t) => `
+        <li>
+            <span class="when">${esc(t.year)}</span>
+            <div><h3>${esc(t.event)}</h3>${t.description ? `<p>${esc(t.description)}</p>` : ''}</div>
+        </li>`).join('')}</ul>`;
+}
 
-    decoCircles.forEach((circle, index) => {
-        const randomColor = colors[index % colors.length];
-        circle.style.background = `radial-gradient(circle, ${randomColor} 0%, transparent 70%)`;
-    });
-});
+function awardsList(items) {
+    if (!items.length) return '<p class="empty">データがありません</p>';
+    return `<ul class="list">${items.map((a) => `
+        <li>
+            <span class="when">${esc(a.year)}</span>
+            <div>
+                <h3>${esc(a.title)}</h3>
+                ${a.description ? `<p>${esc(a.description)}</p>` : ''}
+            </div>
+        </li>`).join('')}</ul>`;
+}
 
-// 中央円形ウィンドウのスライドカルーセル
-let currentSlide = 0;
-const slides = document.querySelectorAll('.intro-slide');
-const indicators = document.querySelectorAll('.indicator');
-const slideInterval = 5000; // 5秒ごとに切り替え
+function certList(items) {
+    return `<ul class="list">${items.map((c) => `
+        <li>
+            <span class="when">${esc(c.date)}</span>
+            <div><h3>${esc(c.name)}</h3><p>${esc(c.issuer)}</p></div>
+        </li>`).join('')}</ul>`;
+}
 
-// ナビゲーション円の要素を取得
-const navCircleElements = document.querySelectorAll('.nav-circle');
+function techList() {
+    return TECH.map((t) => `
+        <h3 class="sub-heading">${esc(t.label)}</h3>
+        <ul class="chips">${t.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('');
+}
 
-// 各スライドに対応するナビゲーション円の配置パターン（3パターン）
-// 全ての円が大きく動くように配置（特にモバイルでも動きがわかりやすく）
+function projectCards(items) {
+    if (!items.length) return '<p class="empty">データがありません</p>';
+    return `<div class="cards">${items.map((p) => `
+        <article class="card">
+            ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : ''}
+            <div class="card-body">
+                <h3>${esc(p.title)}</h3>
+                <p class="meta">${esc(p.tech)}</p>
+                <p>${esc(p.description)}</p>
+                <div class="card-actions">${extLink(p.demo, 'サイトを見る →')}${extLink(p.url, 'GitHub →')}</div>
+            </div>
+        </article>`).join('')}</div>`;
+}
 
-// デスクトップ用パターン
-const desktopPatterns = [
-    // パターン1: 六角形の配置
-    [
-        { top: '3%', left: '50%', transform: 'translateX(-50%)' },   // プロフィール - 最上部
-        { top: '20%', left: '88%', transform: 'none' },              // ブログ - 右上
-        { top: '68%', left: '90%', transform: 'none' },              // 受賞歴 - 右下
-        { top: '95%', left: '50%', transform: 'translateX(-50%)' },  // 資格 - 最下部
-        { top: '68%', left: '3%', transform: 'none' },               // プロジェクト - 左下
-        { top: '20%', left: '3%', transform: 'none' }                // コンタクト - 左上
-    ],
-    // パターン2: 時計回りに回転
-    [
-        { top: '15%', left: '80%', transform: 'none' },              // プロフィール - 右上
-        { top: '50%', left: '95%', transform: 'none' },              // ブログ - 右中央
-        { top: '85%', left: '80%', transform: 'none' },              // 受賞歴 - 右下
-        { top: '85%', left: '20%', transform: 'none' },              // 資格 - 左下
-        { top: '50%', left: '3%', transform: 'none' },               // プロジェクト - 左中央
-        { top: '15%', left: '20%', transform: 'none' }               // コンタクト - 左上
-    ],
-    // パターン3: ダイアモンド型配置
-    [
-        { top: '8%', left: '30%', transform: 'none' },               // プロフィール - 上左
-        { top: '8%', left: '70%', transform: 'none' },               // ブログ - 上右
-        { top: '50%', left: '92%', transform: 'none' },              // 受賞歴 - 右中央
-        { top: '92%', left: '70%', transform: 'none' },              // 資格 - 下右
-        { top: '92%', left: '30%', transform: 'none' },              // プロジェクト - 下左
-        { top: '50%', left: '5%', transform: 'none' }                // コンタクト - 左中央
-    ]
+function blogCards(items) {
+    if (!items.length) return '<p class="empty">データがありません</p>';
+    return `<div class="cards">${items.map((b) => {
+        const u = safeUrl(b.url);
+        const tag = u ? 'a' : 'article';
+        const attrs = u ? ` href="${esc(u)}" target="_blank" rel="noopener noreferrer"` : '';
+        return `
+        <${tag} class="card"${attrs}>
+            ${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : ''}
+            <div class="card-body">
+                <h3>${esc(b.title)}</h3>
+                <p class="meta">${esc(b.date)}</p>
+                ${b.description ? `<p>${esc(b.description)}</p>` : ''}
+            </div>
+        </${tag}>`;
+    }).join('')}</div>`;
+}
+
+// ---------- ページ ----------
+const HOME_TABS = [
+    { id: 'career', label: '経歴', render: () => timelineList(state.data.timeline) },
+    { id: 'certs', label: '資格', render: () => certList(state.data.certifications) },
+    { id: 'awards', label: 'コンテスト・受賞歴', render: () => awardsList(state.data.awards) },
+    { id: 'tech', label: '興味のある技術', render: techList },
 ];
 
-// モバイル用パターン（上下に分散）
-const mobilePatterns = [
-    // パターン1: 上下に大きく散らばる
-    [
-        { top: '2%', left: '50%', transform: 'translateX(-50%)' },   // プロフィール - 最上部中央
-        { top: '10%', left: '80%', transform: 'none' },              // ブログ - 上部右
-        { top: '10%', left: '20%', transform: 'none' },              // 受賞歴 - 上部左
-        { top: '92%', left: '50%', transform: 'translateX(-50%)' },  // 資格 - 最下部中央
-        { top: '82%', left: '15%', transform: 'none' },              // プロジェクト - 下部左
-        { top: '82%', left: '85%', transform: 'none' }               // コンタクト - 下部右
-    ],
-    // パターン2: 対角線的に散らばる
-    [
-        { top: '5%', left: '75%', transform: 'none' },               // プロフィール - 上部右
-        { top: '14%', left: '50%', transform: 'translateX(-50%)' },  // ブログ - 上部中央
-        { top: '5%', left: '25%', transform: 'none' },               // 受賞歴 - 上部左
-        { top: '88%', left: '25%', transform: 'none' },              // 資格 - 下部左
-        { top: '78%', left: '50%', transform: 'translateX(-50%)' },  // プロジェクト - 下部中央
-        { top: '88%', left: '75%', transform: 'none' }               // コンタクト - 下部右
-    ],
-    // パターン3: 四隅＋上下中央に散らばる
-    [
-        { top: '3%', left: '20%', transform: 'none' },               // プロフィール - 上部左端
-        { top: '3%', left: '80%', transform: 'none' },               // ブログ - 上部右端
-        { top: '20%', left: '50%', transform: 'translateX(-50%)' },  // 受賞歴 - 上部中央やや下
-        { top: '72%', left: '50%', transform: 'translateX(-50%)' },  // 資格 - 下部中央やや上
-        { top: '90%', left: '20%', transform: 'none' },              // プロジェクト - 下部左端
-        { top: '90%', left: '80%', transform: 'none' }               // コンタクト - 下部右端
-    ]
-];
-
-// 超小型画面用パターン（480px以下）
-const smallMobilePatterns = [
-    // パターン1: コンパクトに上下配置
-    [
-        { top: '2%', left: '50%', transform: 'translateX(-50%)' },   // プロフィール - 最上部
-        { top: '11%', left: '78%', transform: 'none' },              // ブログ - 上部右
-        { top: '11%', left: '22%', transform: 'none' },              // 受賞歴 - 上部左
-        { top: '90%', left: '50%', transform: 'translateX(-50%)' },  // 資格 - 最下部
-        { top: '79%', left: '22%', transform: 'none' },              // プロジェクト - 下部左
-        { top: '79%', left: '78%', transform: 'none' }               // コンタクト - 下部右
-    ],
-    // パターン2: ジグザグ配置
-    [
-        { top: '6%', left: '70%', transform: 'none' },               // プロフィール - 上部右
-        { top: '15%', left: '50%', transform: 'translateX(-50%)' },  // ブログ - 上部中央
-        { top: '6%', left: '30%', transform: 'none' },               // 受賞歴 - 上部左
-        { top: '85%', left: '30%', transform: 'none' },              // 資格 - 下部左
-        { top: '76%', left: '50%', transform: 'translateX(-50%)' },  // プロジェクト - 下部中央
-        { top: '85%', left: '70%', transform: 'none' }               // コンタクト - 下部右
-    ],
-    // パターン3: 四隅配置
-    [
-        { top: '4%', left: '25%', transform: 'none' },               // プロフィール - 上部左
-        { top: '4%', left: '75%', transform: 'none' },               // ブログ - 上部右
-        { top: '22%', left: '50%', transform: 'translateX(-50%)' },  // 受賞歴 - 上部中央
-        { top: '70%', left: '50%', transform: 'translateX(-50%)' },  // 資格 - 下部中央
-        { top: '88%', left: '25%', transform: 'none' },              // プロジェクト - 下部左
-        { top: '88%', left: '75%', transform: 'none' }               // コンタクト - 下部右
-    ]
-];
-
-// ナビゲーション円の位置を更新する関数
-function updateNavCirclePositions(patternIndex) {
-    const windowWidth = window.innerWidth;
-    let patterns;
-    
-    // 画面幅に応じてパターンセットを選択
-    if (windowWidth <= 480) {
-        patterns = smallMobilePatterns;  // 超小型画面用
-    } else if (windowWidth <= 768) {
-        patterns = mobilePatterns;        // モバイル用
-    } else {
-        patterns = desktopPatterns;       // デスクトップ用
-    }
-    
-    const pattern = patterns[patternIndex];
-    
-    navCircleElements.forEach((circle, index) => {
-        if (pattern[index]) {
-            circle.style.top = pattern[index].top;
-            circle.style.left = pattern[index].left;
-            circle.style.transform = pattern[index].transform;
-        }
-    });
-}
-
-// スライドを表示する関数
-function showSlide(index) {
-    slides.forEach((slide, i) => {
-        if (i === index) {
-            slide.classList.add('active');
-        } else {
-            slide.classList.remove('active');
-        }
-    });
-    
-    indicators.forEach((indicator, i) => {
-        if (i === index) {
-            indicator.classList.add('active');
-        } else {
-            indicator.classList.remove('active');
-        }
-    });
-    
-    // スライドに対応する配置パターンに更新
-    updateNavCirclePositions(index);
-}
-
-// 次のスライドへ
-function nextSlide() {
-    currentSlide = (currentSlide + 1) % slides.length;
-    showSlide(currentSlide);
-}
-
-// インジケーターのクリックイベント
-indicators.forEach((indicator, index) => {
-    indicator.addEventListener('click', () => {
-        currentSlide = index;
-        showSlide(currentSlide);
-        // 自動スライドをリセット
-        clearInterval(autoSlide);
-        autoSlide = setInterval(nextSlide, slideInterval);
-    });
-});
-
-// 初期表示
-showSlide(0);
-
-// 自動スライド開始
-let autoSlide = setInterval(nextSlide, slideInterval);
-
-// ウィンドウリサイズ時に配置を再調整
-window.addEventListener('resize', function() {
-    updateNavCirclePositions(currentSlide);
-});
-
-// ===== ブログとプロジェクトのJSON読み込みと動的表示 =====
-
-// ブログの読み込みと表示
-let allBlogs = [];
-let displayedBlogsCount = 3;
-
-async function loadBlogs() {
-    try {
-        const response = await fetch('blogs.json');
-        allBlogs = await response.json();
-        displayBlogs();
-    } catch (error) {
-        console.error('ブログの読み込みに失敗しました:', error);
-    }
-}
-
-function displayBlogs() {
-    const blogGrid = document.getElementById('blog-grid');
-    const viewMoreBtn = document.getElementById('blog-view-more');
-    
-    if (!blogGrid) return;
-    
-    // グリッドをクリア
-    blogGrid.innerHTML = '';
-    
-    // データが空の場合
-    if (!allBlogs || allBlogs.length === 0) {
-        blogGrid.innerHTML = '<div class="no-data-message">📝 データがありません</div>';
-        if (viewMoreBtn) {
-            viewMoreBtn.classList.add('hidden');
-        }
-        return;
-    }
-    
-    // 表示する記事を取得
-    const blogsToShow = allBlogs.slice(0, displayedBlogsCount);
-    
-    // 記事を生成
-    blogsToShow.forEach(blog => {
-        const blogCard = document.createElement('article');
-        blogCard.className = 'blog-card';
-        
-        blogCard.innerHTML = `
-            ${blog.image ? `<img src="${blog.image}" alt="${blog.title}" onerror="this.style.display='none'">` : ''}
-            <h3>${blog.title}</h3>
-            <p class="blog-date">${blog.date}</p>
-            <p>${blog.description}</p>
-            ${blog.url ? `<a href="${blog.url}" class="project-link" target="_blank">記事を読む</a>` : ''}
-        `;
-        
-        blogGrid.appendChild(blogCard);
-    });
-    
-    // 「もっと見る」ボタンの表示/非表示
-    if (viewMoreBtn) {
-        if (displayedBlogsCount >= allBlogs.length) {
-            viewMoreBtn.classList.add('hidden');
-        } else {
-            viewMoreBtn.classList.remove('hidden');
-        }
-    }
-}
-
-// ブログの「もっと見る」ボタン
-document.addEventListener('DOMContentLoaded', function() {
-    const blogViewMoreBtn = document.getElementById('blog-view-more');
-    if (blogViewMoreBtn) {
-        blogViewMoreBtn.addEventListener('click', function() {
-            displayedBlogsCount += 3;
-            displayBlogs();
-        });
-    }
-});
-
-// プロジェクトの読み込みと表示
-let allProjects = [];
-let displayedProjectsCount = 3;
-
-async function loadProjects() {
-    try {
-        const response = await fetch('projects.json');
-        allProjects = await response.json();
-        displayProjects();
-    } catch (error) {
-        console.error('プロジェクトの読み込みに失敗しました:', error);
-    }
-}
-
-function displayProjects() {
-    const projectGrid = document.getElementById('project-grid');
-    const viewMoreBtn = document.getElementById('project-view-more');
-    
-    if (!projectGrid) return;
-    
-    // グリッドをクリア
-    projectGrid.innerHTML = '';
-    
-    // データが空の場合
-    if (!allProjects || allProjects.length === 0) {
-        projectGrid.innerHTML = '<div class="no-data-message">🚀 データがありません</div>';
-        if (viewMoreBtn) {
-            viewMoreBtn.classList.add('hidden');
-        }
-        return;
-    }
-    
-    // 表示するプロジェクトを取得
-    const projectsToShow = allProjects.slice(0, displayedProjectsCount);
-    
-    // プロジェクトを生成
-    projectsToShow.forEach(project => {
-        const projectCard = document.createElement('div');
-        projectCard.className = 'project-card';
-        
-        projectCard.innerHTML = `
-            ${project.image ? `<img src="${project.image}" alt="${project.title}" onerror="this.style.display='none'">` : ''}
-            <h3>${project.title}</h3>
-            <p class="project-tech">${project.tech}</p>
-            <p>${project.description}</p>
-            <div class="project-links">
-                ${project.url ? `<a href="${project.url === '#' ? 'javascript:void(0)' : project.url}" class="project-link ${project.url === '#' ? 'disabled' : ''}" ${project.url !== '#' ? 'target="_blank"' : ''}>GitHub →</a>` : ''}
-                ${project.demo ? `<a href="${project.demo === '#' ? 'javascript:void(0)' : project.demo}" class="project-link ${project.demo === '#' ? 'disabled' : ''}" ${project.demo !== '#' ? 'target="_blank"' : ''}>HP →</a>` : ''}
+function renderHome() {
+    const tab = HOME_TABS.find((t) => t.id === state.homeTab) || HOME_TABS[0];
+    return `
+        <section class="profile">
+            <img class="avatar" src="${esc(PROFILE.image)}" alt="プロフィール画像">
+            <div>
+                <h1 class="profile-name">${esc(PROFILE.name)}</h1>
+                <p class="profile-sub">${esc(PROFILE.sub)}</p>
+                <p class="profile-text">${esc(PROFILE.text)}</p>
+                <p class="countries">
+                    <span class="countries-label">行ったことのある国</span>
+                    ${PROFILE.countries.map((c) => `<span class="flag" role="img" aria-label="${esc(c.name)}" title="${esc(c.name)}">${c.flag}</span>`).join('')}
+                </p>
+                <div class="profile-links">
+                    <nav class="quick-links" aria-label="クイックリンク">
+                        <a href="#/products"><span class="dot">${ICONS.products}</span>Products</a>
+                        <a href="#/blog"><span class="dot">${ICONS.blog}</span>Blog</a>
+                        <a href="#/links"><span class="dot">${ICONS.links}</span>Links</a>
+                    </nav>
+                    <ul class="sns" aria-label="SNS">
+                        ${SNS.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(s.logo)}" alt="${esc(s.name)}" width="18" height="18">${esc(s.id)}</a></li>`).join('')}
+                    </ul>
+                </div>
             </div>
-        `;
-        
-        projectGrid.appendChild(projectCard);
-    });
-    
-    // 「もっと見る」ボタンの表示/非表示
-    if (viewMoreBtn) {
-        if (displayedProjectsCount >= allProjects.length) {
-            viewMoreBtn.classList.add('hidden');
-        } else {
-            viewMoreBtn.classList.remove('hidden');
+        </section>
+        <div class="tabs" role="tablist">
+            ${HOME_TABS.map((t) => `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${t.id === tab.id}">${esc(t.label)}</button>`).join('')}
+        </div>
+        <section class="tab-panel" role="tabpanel">${tab.render()}</section>`;
+}
+
+// 横スクロール領域。はみ出すときは左右の矢印ボタンでも移動できる
+function scroller(className, label, inner) {
+    return `
+        <div class="scroller">
+            <button class="scroll-btn prev" type="button" aria-label="${esc(label)}を左へ" disabled>‹</button>
+            <div class="${className}" role="region" aria-label="${esc(label)}" tabindex="0">${inner}</div>
+            <button class="scroll-btn next" type="button" aria-label="${esc(label)}を右へ" disabled>›</button>
+        </div>`;
+}
+
+function videoEmbeds(videos = []) {
+    return videos
+        .map((v) => (typeof v === 'string' ? { id: v } : v))
+        .filter((v) => /^[\w-]{11}$/.test(v.id))
+        .map(({ id, vertical }, i) => `
+            <iframe class="${vertical ? 'is-vertical' : ''}" src="https://www.youtube-nocookie.com/embed/${id}" title="動画 ${i + 1}" loading="lazy"
+                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`)
+        .join('');
+}
+
+// 日本地図（SVG）を読み込んでページに埋め込み、都道府県ごとに色分けする
+async function renderJapanMap() {
+    const box = document.getElementById('japan-map');
+    if (!box) return;
+    try {
+        if (!state.mapSvg) {
+            const res = await fetch(JAPAN_MAP_SVG);
+            if (!res.ok) throw new Error(res.status);
+            state.mapSvg = (await res.text()).replace(/<\?xml[^>]*>/, '');
         }
+        if (!document.body.contains(box)) return; // 読み込み中に別ページへ移動した
+        box.innerHTML = state.mapSvg;
+        // 標準のツールチップは使わない（自前のツールチップを出す）
+        box.querySelectorAll('title').forEach((t) => t.remove());
+        const prefs = new Map((state.data.prefectures || []).map((p) => [p.code, p]));
+        box.querySelectorAll('.prefecture[data-code]').forEach((g) => {
+            const p = prefs.get(Number(g.dataset.code));
+            g.classList.add(p?.visited ? 'is-visited' : 'is-unvisited');
+        });
+        initMapTooltip(box, prefs);
+    } catch (e) {
+        console.warn('日本地図の読み込みに失敗しました', e);
+        box.textContent = '地図を読み込めませんでした';
     }
 }
 
-// プロジェクトの「もっと見る」ボタン
-document.addEventListener('DOMContentLoaded', function() {
-    const projectViewMoreBtn = document.getElementById('project-view-more');
-    if (projectViewMoreBtn) {
-        projectViewMoreBtn.addEventListener('click', function() {
-            displayedProjectsCount += 3;
-            displayProjects();
-        });
+// 県の上にマウスを置く（スマホではタップする）と、県名・到達/未到・コメントを表示
+function initMapTooltip(box, prefs) {
+    const wrap = box.closest('.map-wrap');
+    const tip = wrap.querySelector('.map-tip');
+
+    const show = (e) => {
+        const g = e.target.closest('.prefecture[data-code]');
+        if (!g) { tip.hidden = true; return; }
+        const p = prefs.get(Number(g.dataset.code));
+        if (!p) { tip.hidden = true; return; }
+        tip.querySelector('.tip-name').textContent = p.name;
+        const status = tip.querySelector('.tip-status');
+        status.textContent = p.visited ? '到達' : '未到';
+        status.classList.toggle('is-unvisited', !p.visited);
+        tip.querySelector('.tip-comment').textContent = p.comment || '';
+        tip.hidden = false;
+
+        // マウス位置の少し上に出し、枠からはみ出さないようにする
+        const r = wrap.getBoundingClientRect();
+        const x = Math.min(Math.max(e.clientX - r.left - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth);
+        const y = e.clientY - r.top - tip.offsetHeight - 14;
+        tip.style.left = `${x}px`;
+        tip.style.top = `${y < 0 ? e.clientY - r.top + 18 : y}px`;
+    };
+
+    box.addEventListener('pointermove', show);
+    box.addEventListener('pointerdown', show);
+    box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') tip.hidden = true; });
+}
+
+// 矢印ボタンの有効・無効（端まで来たら無効）
+function updateScrollers() {
+    document.querySelectorAll('.scroller').forEach((sc) => {
+        const track = sc.querySelector('.gallery, .videos');
+        const max = track.scrollWidth - track.clientWidth;
+        sc.querySelector('.prev').disabled = track.scrollLeft <= 8;
+        sc.querySelector('.next').disabled = track.scrollLeft >= max - 8;
+    });
+}
+
+function renderCategory(key) {
+    const c = CATEGORIES[key];
+    const { projects = [], awards = [], travel = [] } = state.data;
+    const photos = c.gallery || [];
+    const gallery = photos.map((src, i) => `<img src="${esc(src)}" alt="" loading="lazy" class="${i === 0 ? 'is-selected' : ''}">`).join('');
+    const placeholders = Array.from({ length: Math.max(0, 5 - photos.length) }, () => '<div class="ph">写真を追加</div>').join('');
+
+    let body = '';
+    if (c.map) {
+        const visited = (state.data.prefectures || []).filter((p) => p.visited).length;
+        body += `
+            <h2 class="section-title">行ったことのある都道府県 <span class="count">${visited} / 47</span></h2>
+            <div class="map-wrap">
+                <div class="japan-map" id="japan-map" role="img" aria-label="日本地図：到達 ${visited} / 47">読み込み中…</div>
+                <div class="map-tip" hidden>
+                    <p class="tip-head"><span class="tip-name"></span><span class="tip-status"></span></p>
+                    <p class="tip-comment"></p>
+                </div>
+                <ul class="map-legend">
+                    <li><span class="swatch visited"></span>到達</li>
+                    <li><span class="swatch unvisited"></span>未到</li>
+                </ul>
+                <p class="map-credit">地図：<a href="https://github.com/geolonia/japanese-prefectures" target="_blank" rel="noopener noreferrer">Geolonia japanese-prefectures</a>（Wikipedia「日本地図.svg」を元に作成、GFDL）</p>
+            </div>`;
+    }
+    if (c.travel) {
+        body += `<h2 class="section-title">旅の記録</h2><div class="section">${timelineList([...travel].reverse())}</div>`;
+    }
+    if (c.awards) {
+        body += `<h2 class="section-title">大会・受賞</h2><div class="section">${awardsList(awards.filter((a) => a.category === c.awards))}</div>`;
+    }
+    if (c.projects) {
+        body += `<h2 class="section-title">プロジェクト</h2>${projectCards(projects.filter((p) => p.category === c.projects))}`;
+    }
+
+    return `
+        <h1 class="page-title">${esc(c.title)}</h1>
+        <p class="page-lead">${esc(c.lead)}</p>
+        ${photos.length ? scroller('gallery', '写真', gallery + placeholders) : ''}
+        ${c.videos?.length ? scroller('videos', '動画', videoEmbeds(c.videos)) : ''}
+        ${body}`;
+}
+
+function renderProducts() {
+    return `<h1 class="page-title">Products</h1>
+        <p class="page-lead">これまでに作ったアプリ・ロボット・ツールの一部記録</p>
+        ${projectCards(state.data.projects)}`;
+}
+
+function renderBlog() {
+    return `<h1 class="page-title">Blog</h1>
+        <p class="page-lead">開発や大会の記録</p>
+        ${blogCards(state.data.blogs)}`;
+}
+
+function renderLinks() {
+    const list = (items) => `<ul class="list">${items.map((l) => `
+        <li><span class="when">${esc(l.name)}</span>
+            <div><h3>${extLink(l.url, l.url)}</h3>${l.description ? `<p>${esc(l.description)}</p>` : ''}</div>
+        </li>`).join('')}</ul>`;
+    return `<h1 class="page-title">Links</h1>
+        <p class="page-lead">ぜひお気軽に～！交流しましょう！</p>
+        <h2 class="section-title">相互リンク</h2><div class="section">${list(state.data.links)}</div>`;
+}
+
+const ROUTES = {
+    '': renderHome,
+    robot: () => renderCategory('robot'),
+    app: () => renderCategory('app'),
+    travel: () => renderCategory('travel'),
+    products: renderProducts,
+    blog: renderBlog,
+    links: renderLinks,
+};
+
+// ---------- サイドバーのアクティブ表示 ----------
+function updateSidebar(route) {
+    const sidebar = document.getElementById('sidebar');
+    sidebar.querySelectorAll('[data-route]').forEach((el) => {
+        const active = el.dataset.route === route;
+        el.classList.toggle('is-active', active);
+        if (active) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+    });
+
+    const card = sidebar.querySelector(`.side-card[data-route="${route}"]`);
+    if (card) {
+        // 選択中カードの周りだけ白抜きにする（上のカードは黒地のまま）
+        const nav = sidebar.querySelector('.sidebar-nav');
+        const top = card.offsetTop - nav.scrollTop;
+        sidebar.style.setProperty('--cut-top', `${Math.max(0, top - 4)}px`);
+        sidebar.style.setProperty('--cut', `${top + card.offsetHeight + 4}px`);
+    }
+    sidebar.classList.toggle('has-active', Boolean(card));
+}
+
+// ---------- パンくずリスト ----------
+const ROUTE_LABELS = {
+    robot: CATEGORIES.robot.title,
+    app: CATEGORIES.app.title,
+    travel: CATEGORIES.travel.title,
+    products: 'Products',
+    blog: 'Blog',
+    links: 'Links',
+};
+
+function updateBreadcrumb(route) {
+    const list = document.getElementById('breadcrumb-list');
+    list.innerHTML = route === ''
+        ? '<li><span aria-current="page">ホーム</span></li>'
+        : `<li><a href="#/">ホーム</a></li>
+           <li><span aria-current="page">${esc(ROUTE_LABELS[route])}</span></li>`;
+}
+
+// ---------- ルーター ----------
+function currentRoute() {
+    const r = location.hash.replace(/^#\/?/, '');
+    return r in ROUTES ? r : '';
+}
+
+function render() {
+    const route = currentRoute();
+    const view = document.getElementById('view');
+    view.innerHTML = ROUTES[route]();
+    updateBreadcrumb(route);
+    updateSidebar(route);
+    updateScrollers();
+    renderJapanMap();
+}
+
+function onNavigate() {
+    render();
+    window.scrollTo({ top: 0 });
+    document.getElementById('view').focus({ preventScroll: true });
+}
+
+// タブ・ギャラリーのクリック（イベント委譲）
+document.addEventListener('click', (e) => {
+    const tab = e.target.closest('.tab[data-tab]');
+    if (tab) {
+        state.homeTab = tab.dataset.tab;
+        render();
+        document.querySelector(`.tab[data-tab="${tab.dataset.tab}"]`)?.focus();
+        return;
+    }
+    const btn = e.target.closest('.scroll-btn');
+    if (btn) {
+        const track = btn.parentElement.querySelector('.gallery, .videos');
+        const dir = btn.classList.contains('next') ? 1 : -1;
+        track.scrollBy({ left: dir * track.clientWidth * 0.8, behavior: 'smooth' });
+        return;
+    }
+    const img = e.target.closest('.gallery img');
+    if (img) {
+        img.parentElement.querySelectorAll('img').forEach((i) => i.classList.toggle('is-selected', i === img));
     }
 });
 
-// ページ読み込み時にブログとプロジェクトを読み込む
-window.addEventListener('DOMContentLoaded', function() {
-    loadBlogs();
-    loadProjects();
-    loadTimeline();
-    loadTravel();
-    loadLinks();
-    loadNews();
+// ---------- 名刺読み込みバー（?c=RRGGBB&id=xxx） ----------
+function initBusinessCardBar() {
+    const params = new URLSearchParams(location.search);
+    const color = params.get('c');
+    const id = params.get('id');
+    if (color && id && /^[0-9A-Fa-f]{6}$/.test(color)) {
+        const bar = document.getElementById('businesscard-bar');
+        bar.hidden = false;
+        bar.style.backgroundColor = `#${color}`;
+        document.getElementById('businesscard-id').textContent = id;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    initBusinessCardBar();
+    await loadData();
+    render();
+    window.addEventListener('hashchange', onNavigate);
+    window.addEventListener('resize', () => { updateSidebar(currentRoute()); updateScrollers(); });
+    // scroll はバブリングしないのでキャプチャで拾う
+    document.addEventListener('scroll', (e) => {
+        if (e.target.closest?.('.scroller')) updateScrollers();
+    }, true);
+    // 画像の読み込みで幅が変わるので、読み込み後にも更新
+    document.addEventListener('load', (e) => {
+        if (e.target.closest?.('.scroller')) updateScrollers();
+    }, true);
+    document.querySelector('.sidebar-nav').addEventListener('scroll', () => updateSidebar(currentRoute()));
 });
-
-// ===== ニュースの読み込みとスライダー表示 =====
-let newsData = [];
-let newsIndex = 0;
-let newsAutoSlide = null;
-
-async function loadNews() {
-    try {
-        const response = await fetch('news.json');
-        newsData = await response.json();
-        displayNews();
-    } catch (error) {
-        console.error('ニュースの読み込みに失敗しました:', error);
-    }
-}
-
-function displayNews() {
-    const slider = document.getElementById('news-slider');
-    const indicators = document.getElementById('news-indicators');
-    if (!slider || !indicators) return;
-
-    slider.innerHTML = '';
-    indicators.innerHTML = '';
-
-    if (!newsData || newsData.length === 0) {
-        slider.innerHTML = '<div class="no-data-message">ニュースがありません</div>';
-        return;
-    }
-
-    newsData.forEach((item, i) => {
-        const a = document.createElement('a');
-        a.className = 'news-slide';
-        a.href = item.url || '#';
-        a.target = item.url ? '_blank' : '_self';
-
-        const img = document.createElement('img');
-        img.src = item.image || '';
-        img.alt = item.title || '';
-        img.onerror = function() { this.style.display = 'none'; };
-
-        const overlay = document.createElement('div');
-        overlay.className = 'news-overlay';
-        overlay.style.background = `linear-gradient(180deg, rgba(0,0,0,0) 20%, ${item.shadowColor || 'rgba(0,0,0,0.6)'} 100%)`;
-
-        const content = document.createElement('div');
-        content.className = 'news-content';
-        content.innerHTML = `<h3>${item.title || ''}</h3><p>${item.description || ''}</p>`;
-
-        a.appendChild(img);
-        a.appendChild(overlay);
-        a.appendChild(content);
-
-        // クリックで外部リンクに移動（target属性で新しいタブ）
-        slider.appendChild(a);
-
-        const dot = document.createElement('div');
-        dot.className = 'dot' + (i === 0 ? ' active' : '');
-        dot.addEventListener('click', () => {
-            newsIndex = i;
-            updateNewsPosition();
-            resetNewsAuto();
-        });
-        indicators.appendChild(dot);
-    });
-
-    // 初期表示
-    newsIndex = 0;
-    updateNewsPosition();
-    resetNewsAuto();
-
-    // ホバーで自動切替を止める
-    const wrapper = document.querySelector('.news-wrapper');
-    if (wrapper) {
-        wrapper.addEventListener('mouseenter', () => { clearInterval(newsAutoSlide); });
-        wrapper.addEventListener('mouseleave', () => { resetNewsAuto(); });
-    }
-}
-
-function updateNewsPosition() {
-    const slider = document.getElementById('news-slider');
-    const indicatorDots = document.querySelectorAll('#news-indicators .dot');
-    if (!slider) return;
-
-    const slideWidth = slider.querySelector('.news-slide') ? slider.querySelector('.news-slide').getBoundingClientRect().width + 16 : 0;
-    const offset = slideWidth * newsIndex * -1;
-    slider.style.transform = `translateX(${offset}px)`;
-
-    indicatorDots.forEach((d, i) => {
-        d.classList.toggle('active', i === newsIndex);
-    });
-}
-
-function resetNewsAuto() {
-    clearInterval(newsAutoSlide);
-    newsAutoSlide = setInterval(() => {
-        newsIndex = (newsIndex + 1) % Math.max(1, newsData.length);
-        updateNewsPosition();
-    }, 4500);
-}
-
-
-// ===== タイムライン（歩み）の読み込みと表示 =====
-let timelineData = [];
-
-async function loadTimeline() {
-    try {
-        const response = await fetch('timeline.json');
-        timelineData = await response.json();
-        displayTimeline();
-    } catch (error) {
-        console.error('タイムラインの読み込みに失敗しました:', error);
-    }
-}
-
-function displayTimeline() {
-    const timelineContainer = document.getElementById('timeline-container');
-    
-    if (!timelineContainer) return;
-    
-    // コンテナをクリア
-    timelineContainer.innerHTML = '';
-    
-    // データが空の場合
-    if (!timelineData || timelineData.length === 0) {
-        timelineContainer.innerHTML = '<div class="no-data-message">📅 データがありません</div>';
-        return;
-    }
-    
-    // タイムラインアイテムを生成
-    timelineData.forEach((item, index) => {
-        const timelineItem = document.createElement('div');
-        timelineItem.className = 'timeline-item';
-        if (item.highlight) {
-            timelineItem.classList.add('timeline-highlight');
-        }
-        
-        timelineItem.innerHTML = `
-            <div class="timeline-year">${item.year}</div>
-            <div class="timeline-dot ${item.highlight ? 'highlight-dot' : ''}"></div>
-            <div class="timeline-content">
-                <p class="timeline-event">${item.event}</p>
-                ${item.description ? `<p class="timeline-description">${item.description}</p>` : ''}
-            </div>
-        `;
-        
-        timelineContainer.appendChild(timelineItem);
-    });
-}
-
-// ===== 旅行記の読み込みと表示 =====
-let travelData = [];
-
-async function loadTravel() {
-    try {
-        const response = await fetch('travel.json');
-        travelData = await response.json();
-        displayTravel();
-    } catch (error) {
-        console.error('旅行記の読み込みに失敗しました:', error);
-    }
-}
-
-function displayTravel() {
-    const travelContainer = document.getElementById('travel-container');
-    
-    if (!travelContainer) return;
-    
-    // コンテナをクリア
-    travelContainer.innerHTML = '';
-    
-    // データが空の場合
-    if (!travelData || travelData.length === 0) {
-        travelContainer.innerHTML = '<div class="no-data-message">✈️ データがありません</div>';
-        return;
-    }
-    
-    // タイムラインアイテムを生成
-    travelData.forEach((item, index) => {
-        const timelineItem = document.createElement('div');
-        timelineItem.className = 'timeline-item';
-        
-        timelineItem.innerHTML = `
-            <div class="timeline-year">${item.year}</div>
-            <div class="timeline-dot"></div>
-            <div class="timeline-content">
-                <p class="timeline-event">${item.event}</p>
-                ${item.description ? `<p class="timeline-description">${item.description}</p>` : ''}
-            </div>
-        `;
-        
-        travelContainer.appendChild(timelineItem);
-    });
-}
-
-// ===== リンクの読み込みと表示 =====
-let linksData = [];
-
-async function loadLinks() {
-    try {
-        const response = await fetch('links.json');
-        linksData = await response.json();
-        displayLinks();
-    } catch (error) {
-        console.error('リンクの読み込みに失敗しました:', error);
-    }
-}
-
-function displayLinks() {
-    const linksGrid = document.getElementById('links-grid');
-    
-    if (!linksGrid) return;
-    
-    // グリッドをクリア
-    linksGrid.innerHTML = '';
-    
-    // データが空の場合
-    if (!linksData || linksData.length === 0) {
-        linksGrid.innerHTML = '<div class="no-data-message">🔗 データがありません</div>';
-        return;
-    }
-    
-    // リンクカードを生成
-    linksData.forEach((link, index) => {
-        const linkCard = document.createElement('a');
-        linkCard.className = 'link-card';
-        linkCard.href = link.url;
-        linkCard.target = '_blank';
-        linkCard.rel = 'noopener noreferrer';
-        
-        linkCard.innerHTML = `
-            <h3>${link.name}</h3>
-            <p class="link-url">${link.url}</p>
-            <p class="link-description">${link.description}</p>
-        `;
-        
-        linksGrid.appendChild(linkCard);
-    });
-}
